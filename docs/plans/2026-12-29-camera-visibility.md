@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 공공·허가 카메라의 정지 이미지를 30분마다 GPT가 5단계로 판정해, 첫 화면에 방향별 등급을 보여주고 호수별 실측을 자동으로 쌓는다.
+**Goal:** 공공·허가 카메라의 정지 이미지를 1시간마다 GPT가 5단계로 판정해, 첫 화면에 방향별 등급을 보여주고 호수별 실측을 자동으로 쌓는다.
 
 **Architecture:** 워커에 예약 작업 하나를 더한다. 작업은 `HEAD`로 사진 시각만 확인하고 이미지 주소를 OpenAI Responses API에 넘긴 뒤, 최신 결과를 KV `camera:v1`에, 이력을 Neon `camera_judgement`에 쓴다. 화면은 KV만, `/report`와 통계 집계는 Neon을 읽는다.
 
@@ -20,7 +20,7 @@
 - 카메라 id는 다시 쓰지 않는다. 옮겨지거나 방향이 바뀌거나 `clearView`를 고치면 새 id(`…-2`)를 준다.
 - OpenAI 오류는 상태 코드와 `error.code`만 던지고 남긴다. 응답 본문은 로그에 넣지 않는다.
 - `human_report`에 AI 판정을 쓰지 않는다. `lib/db/calibrate.ts`와 `lib/db/report-agreement.ts`는 고치지 않는다.
-- 사진 시각은 `Last-Modified`이고 화면·코드에서 "촬영"이라고 부르지 않는다. 30분 초과·5분 넘는 미래·없음은 `stale`, 화면 유지 75분, KV 만료 1일, 예약 문자열 `2,32 * * * *`.
+- 사진 시각은 `Last-Modified`(없으면 `X-Cam-Time`)이고 화면·코드에서 "촬영"이라고 부르지 않는다. 30분 초과·5분 넘는 미래·없음은 `stale`, 화면 유지 90분, KV 만료 1일, 예약 문자열 `17 * * * *`.
 - 저장소가 PUBLIC이다. 메일 원문, 발신자 이름, 키를 커밋하지 않는다.
 - 주석과 문서는 한국어 평서체, 테스트 이름은 영어 문장(기존 파일과 같게).
 - 비밀값 등록(`wrangler secret put`)은 운영자가 한다. 명령만 넘긴다.
@@ -32,7 +32,7 @@
 
 1. 멈춘 카메라: 직전에 "완벽"이던 사진이 30분 넘게 안 바뀌면 옛 등급을 유지하지 말고 `stale`이 된다. → Task 4
 2. AI가 `usable: true`에 `cover: "all"`과 `grade: "clear"`처럼 모순된 답을 보낸다. "보임"으로 새어 나가면 안 된다. → Task 1
-3. OpenAI가 한도 초과(429)로 모두 실패한다. 작업은 끝까지 돌고, 직전 결과를 이어받아 75분 뒤 "판정 지연"이 된다. → Task 4, Task 7
+3. OpenAI가 한도 초과(429)로 모두 실패한다. 작업은 끝까지 돌고, 직전 결과를 이어받아 90분 뒤 "판정 지연"이 된다. → Task 4, Task 7
 4. 코드에서 뺀 카메라의 결과가 KV와 DB에 남아 있다. 화면과 통계에 다시 나타나면 안 된다. → Task 4, Task 8
 5. 스냅샷이 없어 일출·일몰을 모른다. `isNight()`는 이때 `false`를 주므로 그대로 쓰면 밤새 비용이 나간다. → Task 4
 
@@ -46,7 +46,7 @@
 | `lib/camera/state.ts` | KV `camera:v1` 형식·읽기·쓰기 |
 | `lib/camera/view.ts` | 방향별 화면 상태 계산 |
 | `lib/db/camera.ts` | `camera_judgement` 쓰기·최근 목록 |
-| `worker/camera-job.ts` | 30분 주기 작업 |
+| `worker/camera-job.ts` | 1시간 주기 작업 |
 | `components/camera-directions.tsx` | 첫 화면의 방향 카드 4장 |
 | `scripts/camera-eval.ts` | 과거 사진 고르기, 등급 매기기 화면, AI 판정·대조 |
 
@@ -274,7 +274,7 @@ Run: `pnpm exec vitest run lib/camera/evaluate.test.ts` — Expected: 구현 전
 |---|---|
 | `pick` | `weather_hourly`에서 `point='kawaguchiko'`, 낮, 2026-10-01~어제를 예보 등급 5단계마다 12개씩 고른다(`order by md5(time::text)`로 고정, 하루에 등급별 하나). 등급별로 모자라면 있는 만큼 쓰고 개수를 출력한다. 사진을 1초 간격으로 받아 `photos/`에, 목록을 `photos.json`에 쓴다. 404면 그 등급의 다음 후보를 쓴다. 이미 `photos.json`이 있으면 멈춘다(등급을 매긴 사진이 바뀌지 않게). `pick <개수>`로 등급별 개수를 늘려 다시 부르면 있던 사진은 두고 모자란 만큼 더한다 |
 | `label` | `127.0.0.1`에 작은 서버를 띄워 사진을 한 장씩 보여준다. 5단계와 "판정 불가" 버튼, 숫자 키, 앞뒤로 가기. 누를 때마다 `labels.json`에 저장한다. 예보 등급은 보내지 않는다 |
-| `run <모델>` | 사진을 **주소로** 판정해 `result-<모델>-v<PROMPT_VERSION>.json`에 쓴다. 파일에 질문 전문을 함께 두고, 같은 버전인데 질문이 다르면 "버전을 올려라"를 내고 멈춘다. 질문이 같으면 이미 판정한 사진은 건너뛴다. `labels.json`이 있으면 `evaluate` 결과와 틀린 사진 목록을 출력한다. 운영자가 "판정 불가"로 둔 사진은 대조에서 빼고 건수를 적는다. 평균 토큰, 평균 달(7,500장)과 가장 긴 달(9,300장)의 비용, 지금까지 판정한 사진의 비용도 출력한다. 동시 요청은 4개까지 |
+| `run <모델>` | 사진을 **주소로** 판정해 `result-<모델>-v<PROMPT_VERSION>.json`에 쓴다. 파일에 질문 전문을 함께 두고, 같은 버전인데 질문이 다르면 "버전을 올려라"를 내고 멈춘다. 질문이 같으면 이미 판정한 사진은 건너뛴다. `labels.json`이 있으면 `evaluate` 결과와 틀린 사진 목록을 출력한다. 운영자가 "판정 불가"로 둔 사진은 대조에서 빼고 건수를 적는다. 평균 토큰, 평균 달(3,600장)과 가장 긴 달(4,650장)의 비용, 지금까지 판정한 사진의 비용도 출력한다. 동시 요청은 4개까지 |
 | `probe <모델>` | `CAMERAS`의 현재 사진과 아래 이상 사진을 한 번씩 판정해 결과와 토큰을 출력한다 |
 
 - 사진 주소: `https://www.sizenken.biodic.go.jp/camera_img/117_c/image/{YYYY}/{MM}/{DD}/NCS{YYYYMMDDHH}000000.jpg`(일본 시각). 2026-10~12월의 네 시각으로 200을 확인했다.
@@ -320,7 +320,7 @@ git add lib/camera scripts/camera-eval.ts package.json README.md docs && git com
 
 ## PR 2. 수집
 
-### Task 4: 30분 예약 작업과 KV
+### Task 4: 1시간 예약 작업과 KV
 
 **Files:**
 - Create: `lib/camera/state.ts`, `worker/camera-job.ts`
@@ -357,7 +357,7 @@ export function readReadings(kv: KVNamespace): Promise<Reading[]>; // 없음·�
 export function writeReadings(kv: KVNamespace, readings: readonly Reading[]): Promise<void>;
 
 // worker/camera-job.ts
-export const CAMERA_CRON = "2,32 * * * *";
+export const CAMERA_CRON = "17 * * * *";
 export const STALE_PHOTO_MS = 30 * 60 * 1000;
 export const FUTURE_PHOTO_MS = 5 * 60 * 1000;
 export type CameraEnv = { SNAPSHOT_KV: KVNamespace; OPENAI_API_KEY?: string; DATABASE_URL?: string };
@@ -374,7 +374,7 @@ export function runCameraJob(
 
 | 테스트 이름 | 준비 | 단언 |
 |---|---|---|
-| `is registered in wrangler.jsonc on minutes no other job uses` | — | `crons`에 `CAMERA_CRON`이 있고, 두 분 모두 5의 배수가 아니며 1이 아니다 |
+| `is registered in wrangler.jsonc on a minute no other job uses` | — | `crons`에 `CAMERA_CRON`이 있고, 분이 5의 배수가 아니며 1이 아니다 |
 | `never calls out at night, without sun times, or without a key` (`it.each`) | 20:02 / 스냅샷 없음 / 일출·일몰 `null` / 일출·일몰이 `""` / 키 없음 | `fetch` 0회, KV `put` 0회 |
 | `stores a fresh judgement for each camera` | 사진 5분 전 | `CAMERAS`마다 `status: "judged"`, `imageUpdatedAt`은 `Last-Modified`의 ISO 값 |
 | `never grades a frozen, undated or future-dated photo` (`it.each`) | 직전 `perfect`에 사진 31분 전 / `Last-Modified` 없음 / 6분 뒤 | `status: "stale"`, `grade: null`, OpenAI 0회 |
@@ -401,7 +401,7 @@ Run: `pnpm exec vitest run worker/camera-job.test.ts` — Expected: FAIL, 모듈
 - [ ] **Step 4: 연결한다**
 
 - `worker/index.ts`: `controller.cron === CAMERA_CRON`이면 `ctx.waitUntil(runCameraJob(env, new Date()))` 하고 끝낸다. 실제 시각을 써야 사진의 나이가 맞는다.
-- `wrangler.jsonc`의 `crons`에 `"2,32 * * * *"`를 더한다.
+- `wrangler.jsonc`의 `crons`에 `"17 * * * *"`를 더한다.
 - `worker-configuration.d.ts`의 `REPORT_CODE`가 있는 두 곳에 `OPENAI_API_KEY`를 같은 형식으로 더한다.
 
 - [ ] **Step 5: 확인하고 커밋한다**
@@ -409,7 +409,7 @@ Run: `pnpm exec vitest run worker/camera-job.test.ts` — Expected: FAIL, 모듈
 Run: `pnpm test && pnpm typecheck && pnpm lint && pnpm build` — Expected: 모두 통과
 
 ```bash
-git add lib/camera worker wrangler.jsonc worker-configuration.d.ts .github && git commit -m "feat: 30분마다 카메라를 판정해 KV에 남긴다"
+git add lib/camera worker wrangler.jsonc worker-configuration.d.ts .github && git commit -m "feat: 1시간마다 카메라를 판정해 KV에 남긴다"
 ```
 
 ### Task 5: Neon 기록과 `/report` 카메라 판정 목록
@@ -475,7 +475,7 @@ Run: `pnpm db:generate --name camera_judgement && pnpm db:check` — Expected: `
 
 - [ ] **Step 5: 로컬에서 끝까지 돌려 본다 (낮에)**
 
-`pnpm dev`를 띄우고 `curl "http://localhost:5173/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`로 스냅샷을 채운 뒤 `cron=2,32+*+*+*+*`로 부른다. `.dev.vars`에 `OPENAI_API_KEY`, `REPORT_CODE`, `DATABASE_URL`을 둔다(`.dev.vars`가 있으면 wrangler는 `.env.local`을 읽지 않는다). `DATABASE_URL`은 운영 Neon이 아닌 시험용 Neon 브랜치다. 마이그레이션은 `.env.local`이 아니라 그 브랜치에 적용해야 하므로 셸에서 `DATABASE_URL`을 넘겨 `pnpm db:migrate`를 부른다(셸 값이 `.env.local`보다 우선한다).
+`pnpm dev`를 띄우고 `curl "http://localhost:5173/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`로 스냅샷을 채운 뒤 `cron=17+*+*+*+*`로 부른다. `.dev.vars`에 `OPENAI_API_KEY`, `REPORT_CODE`, `DATABASE_URL`을 둔다(`.dev.vars`가 있으면 wrangler는 `.env.local`을 읽지 않는다). `DATABASE_URL`은 운영 Neon이 아닌 시험용 Neon 브랜치다. 마이그레이션은 `.env.local`이 아니라 그 브랜치에 적용해야 하므로 셸에서 `DATABASE_URL`을 넘겨 `pnpm db:migrate`를 부른다(셸 값이 `.env.local`보다 우선한다).
 
 Expected: `"event":"camera"` 로그에 5대의 결과가 있고 `/report`에 5행이 보인다. 같은 명령을 바로 다시 부르면 바뀐 사진이 없는 카메라는 다시 묻지 않는다.
 
@@ -512,7 +512,7 @@ Fujiyama.TV(모토스코)는 먼저 낮에 사진을 한 번 열고 `HEAD`를 �
 
 넣은 뒤 `pnpm camera:eval probe gpt-6.2-sol`로 새 카메라가 모두 판정되는지 본다.
 - [ ] **Step 3: 문서를 고친다**
-  - README: 현재 상태(카메라 판정, KV 세 번째 키 `camera:v1`), 운영 자원 표(secret `OPENAI_API_KEY`, cron `2,32 * * * *`, KV `camera:v1`), 사이트를 내릴 때 OpenAI 키 폐기, 구조 표, "외부 데이터 이용 시 주의"의 이미지 수집 문장(공공 라이선스와 허가 범위의 정지 이미지만 판정), MLIT·KTV 이용 조건
+  - README: 현재 상태(카메라 판정, KV 세 번째 키 `camera:v1`), 운영 자원 표(secret `OPENAI_API_KEY`, cron `17 * * * *`, KV `camera:v1`), 사이트를 내릴 때 OpenAI 키 폐기, 구조 표, "외부 데이터 이용 시 주의"의 이미지 수집 문장(공공 라이선스와 허가 범위의 정지 이미지만 판정), MLIT·KTV 이용 조건
   - 기존 설계 문서: "범위 밖"의 AI 판정, "결정과 근거"의 AI 사진 판정·카메라 소스 행, 기록 DB 행의 "매시 한 번 쓰고", 구성 요소의 예약 작업, 배포 절의 "예약 작업 하나", 열린 결정 4. 자세한 것은 새 설계 문서를 가리키게 한다
   - `/privacy`: 카메라 사진 주소를 OpenAI에 보내 판정하며 방문자 정보는 보내지 않는다는 항목
   - 새 설계 문서: 열린 결정 1의 결과
@@ -544,7 +544,7 @@ Run: `pnpm test && pnpm typecheck && pnpm lint && pnpm build`
 - Produces:
 
 ```ts
-export const SHOW_FOR_MS = 75 * 60 * 1000;
+export const SHOW_FOR_MS = 90 * 60 * 1000;
 export type CameraLine = { camera: StillCamera; grade: VisibilityGrade | null; text: string; imageUpdatedAt: string | null };
 export type DirectionView = {
   direction: (typeof DIRECTIONS)[number];
@@ -563,10 +563,10 @@ export function directionViews(readings: readonly Reading[], now: Date, cameras?
 |---|---|---|
 | `leads with the clearest camera and lists the rest` | A `cloudy`, B `clear` | `best`는 B, `others`는 A |
 | `keeps list order on a tie` | A·B `clear` | `best`는 A |
-| `never leads with an unusable or expired reading` | A `perfect` 사진 76분 전, B `obscured` 5분 전 | `best`는 B, A의 `grade`는 `null`이고 `text`는 "판정 지연" |
+| `never leads with an unusable or expired reading` | A `perfect` 사진 91분 전, B `obscured` 5분 전 | `best`는 B, A의 `grade`는 `null`이고 `text`는 "판정 지연" |
 | `says why when every camera is unusable` | A `maintenance`, B `stale` | `state: "unusable"`, 문구 "카메라 점검 중"과 "사진이 오래됨" |
-| `is unusable, not delayed, when one is under maintenance and the other expired` | A `maintenance` 방금, B 76분 전 | `state: "unusable"`, B의 `text`는 "판정 지연" |
-| `is delayed when readings are missing or all expired` | 결과 없음 / 모두 76분 전 | `state: "delayed"`, `best: null` |
+| `is unusable, not delayed, when one is under maintenance and the other expired` | A `maintenance` 방금, B 91분 전 | `state: "unusable"`, B의 `text`는 "판정 지연" |
+| `is delayed when readings are missing or all expired` | 결과 없음 / 모두 91분 전 | `state: "delayed"`, `best: null` |
 
 - [ ] **Step 2: 실패를 확인한 뒤 `directionViews`를 구현한다**
 
@@ -576,8 +576,8 @@ Run: `pnpm exec vitest run lib/camera/view.test.ts` — Expected: 구현 전 FAI
 
 - [ ] **Step 3: 화면을 만든다**
 
-- `CameraDirections({ readings, sunrise, sunset, renderedAt })` **클라이언트** 컴포넌트를 소개 글과 비교 표 사이에 둔다. 처음에는 `renderedAt`(서버 시각)으로, 그다음은 `components/freshness.tsx`처럼 1분마다 브라우저 시각으로 `directionViews`와 `isNight`를 다시 계산한다. 열어 둔 화면에 75분 지난 등급이나 밤 등급이 남지 않게 하기 위해서다. 스냅샷이 없어도 보여준다. 페이지는 스냅샷과 KV 결과를 `Promise.all`로 함께 읽는다.
-- 제목 "지금 카메라로 본 후지산", 보조 글 "AI 판정 · 30분마다", 아래 안내 "사진을 AI가 보고 매긴 등급입니다. 예보가 아닙니다. 장소 이름을 누르면 원본 카메라가 열립니다."
+- `CameraDirections({ readings, sunrise, sunset, renderedAt })` **클라이언트** 컴포넌트를 소개 글과 비교 표 사이에 둔다. 처음에는 `renderedAt`(서버 시각)으로, 그다음은 `components/freshness.tsx`처럼 1분마다 브라우저 시각으로 `directionViews`와 `isNight`를 다시 계산한다. 열어 둔 화면에 90분 지난 등급이나 밤 등급이 남지 않게 하기 위해서다. 스냅샷이 없어도 보여준다. 페이지는 스냅샷과 KV 결과를 `Promise.all`로 함께 읽는다.
+- 제목 "지금 카메라로 본 후지산", 보조 글 "AI 판정 · 1시간마다", 아래 안내 "사진을 AI가 보고 매긴 등급입니다. 예보가 아닙니다. 장소 이름을 누르면 원본 카메라가 열립니다."
 - 밤이면 카드 대신 "밤에는 판정하지 않습니다. 일출 뒤 다시 시작합니다." 한 줄.
 - 카드 구성과 문구는 설계 "화면"의 그림을 따른다. 등급은 `GradeChip`, 사진 시각은 `formatJstTime`에 "사진"을 붙인다(예: "14:28 사진"). 장소 링크는 `target="_blank" rel="noopener noreferrer"`.
 - `.camera-directions` 그리드는 기본 1열, 600px부터 2열, 1100px부터 4열이다. 색과 여백은 `.panel`·`.lake-metrics div`의 값을 쓴다.
@@ -590,7 +590,7 @@ Run: `pnpm exec vitest run lib/camera/view.test.ts` — Expected: 구현 전 FAI
 
 - [ ] **Step 4: 눈으로 확인한다**
 
-`pnpm dev`에서 폭 375·768·1280으로 본다. 로컬 KV의 `camera:v1`을 바꿔 가며 판정 있음, 판정 불가, 판정 지연, 야간 네 상태를 확인한다. 74분 된 결과로 연 화면이 새로고침 없이 "판정 지연"으로 바뀌는지도 본다. 375에서 가로 스크롤이 없어야 한다.
+`pnpm dev`에서 폭 375·768·1280으로 본다. 로컬 KV의 `camera:v1`을 바꿔 가며 판정 있음, 판정 불가, 판정 지연, 야간 네 상태를 확인한다. 89분 된 결과로 연 화면이 새로고침 없이 "판정 지연"으로 바뀌는지도 본다. 375에서 가로 스크롤이 없어야 한다.
 
 - [ ] **Step 5: 확인하고 커밋한 뒤 PR 3을 연다**
 
