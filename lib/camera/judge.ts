@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { LakeId } from "../lakes";
 import { GRADE_DESCRIPTION, GRADE_LABEL, VISIBILITY_GRADES, type VisibilityGrade } from "../visibility";
 
 export const JUDGE_MODEL = "gpt-6.2-sol";
@@ -26,6 +27,16 @@ export type Judgement =
   | { usable: true; problem: null; cover: Cover; grade: VisibilityGrade }
   | { usable: false; problem: Problem; cover: null; grade: null };
 export type JudgeResult = { judgement: Judgement; model: string; inputTokens: number; outputTokens: number };
+// 기록할 사실만 담는다. KV와 DB가 각자 필요한 모양으로 바꿔 쓴다.
+export type CameraJudgement = {
+  cameraId: string;
+  lake: LakeId | null;
+  imageUpdatedAt: Date;
+  judgedAt: Date;
+  judgement: Judgement;
+  model: string;
+  promptVersion: number;
+};
 export type JudgeTarget = { imageUrl: string; clearView: string };
 
 // 답은 왔지만 쓸 수 없다(거절, 끊김, 모순). 같은 사진을 다시 물을 이유가 없다.

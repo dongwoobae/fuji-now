@@ -32,14 +32,69 @@ const mlit = (camera: Pick<StillCamera, "id" | "direction" | "name" | "clearView
   pageUrl: `https://www.cbr.mlit.go.jp/fujisabo/camera/cctv.html?cctv=f${no}`,
 });
 
+const ktv = (camera: Omit<StillCamera, "provider" | "imageUrl" | "pageUrl">, image: string, page: string): StillCamera => ({
+  ...camera,
+  provider: "ktv",
+  imageUrl: `https://www.lcnet.jp/~live-cam/${image}.jpg`,
+  pageUrl: `https://www.kawaguchiko.ne.jp/disaster/chiku/${page}.html`,
+});
+
 // 이 순서가 화면 순서다. 같은 방향에서 등급이 같으면 앞의 카메라가 대표가 된다.
 // 넣을 수 있는 카메라의 조건은 설계 문서(2026-12-29) "이용 조건"에 있다.
 export const CAMERAS: readonly StillCamera[] = [
+  ktv(
+    {
+      id: "ktv-kawaguchiko",
+      direction: "north",
+      name: "가와구치코 호반",
+      lake: "kawaguchiko",
+      clearView: "호수 건너로 정상과 산허리가 보이고 산기슭은 앞산과 건물에 일부 가린다",
+    },
+    "kawaguchiko/kawaguchiko",
+    "kawaguchiko",
+  ),
+  ktv(
+    {
+      id: "ktv-saiko",
+      direction: "north",
+      name: "사이코 호반",
+      lake: "saiko",
+      clearView: "앞산 능선 위로 정상과 산 윗부분만 보인다. 전깃줄이 산 앞을 지난다",
+    },
+    "saiko/saiko",
+    "saiko",
+  ),
   mlit({ id: "mlit-narusawa", direction: "north", name: "나루사와", clearView: "밭과 숲 너머 정면에 정상부터 산기슭까지 보인다" }, 57),
+  ktv(
+    { id: "ktv-yamanakako", direction: "east", name: "야마나카코 호반", lake: "yamanakako", clearView: "호수 건너로 정상부터 산기슭까지 보인다" },
+    "yamanakako/yamanakako",
+    "yamanakako",
+  ),
   mlit(
     { id: "mlit-gotemba", direction: "east", name: "고텐바 시청", clearView: "시가지 너머로 정상과 산허리가 보이고 산기슭은 앞 능선에 가린다" },
     45,
   ),
+  ktv(
+    {
+      id: "ktv-shojiko",
+      direction: "west",
+      name: "쇼지코 호반",
+      lake: "shojiko",
+      clearView: "호수 건너로 정상과 산허리가 보이고 아래 가운데는 앞의 낮은 산이 가린다",
+    },
+    "shoji/shoji-capt",
+    "shoji",
+  ),
+  {
+    id: "fujiyama-motosuko",
+    direction: "west",
+    name: "모토스코 호반",
+    provider: "fujiyama-tv",
+    lake: "motosuko",
+    imageUrl: "https://fujiyama.tv/live/camimg.php?n=5&img=cam.jpg",
+    pageUrl: "https://fujiyama.tv/live/?n=5&b=0",
+    clearView: "호수 건너로 정상과 산허리가 보이고 산기슭은 앞산에 가린다",
+  },
   mlit({ id: "mlit-asagiri", direction: "west", name: "아사기리 고원", clearView: "초원 너머로 정상부터 산기슭까지 크게 보인다" }, 23),
   mlit(
     {

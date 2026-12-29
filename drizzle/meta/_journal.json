@@ -22,6 +22,13 @@
       "when": 1792556794507,
       "tag": "0002_summit_humidity",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798536355724,
+      "tag": "0003_camera_judgement",
+      "breakpoints": true
     }
   ]
 }

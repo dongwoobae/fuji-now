@@ -22,7 +22,10 @@ export default function PrivacyPage() {
           (youtube-nocookie.com)로 불러옵니다.
         </li>
         <li>사이트는 Cloudflare Workers에서 운영합니다. Cloudflare는 요청을 처리하는 과정에서 IP 주소 등 접속 정보를 다룹니다.</li>
-        <li>기상 예보 기록과 실측 기록은 Neon(PostgreSQL, 싱가포르 리전)에 저장합니다. 방문자 정보는 들어가지 않습니다.</li>
+        <li>
+          서버가 공개된 정지 이미지 카메라의 사진 주소를 OpenAI에 보내 후지산이 보이는 정도를 판정합니다. 방문자 정보는 보내지 않습니다.
+        </li>
+        <li>기상 예보 기록, 실측 기록, 카메라 판정 기록은 Neon(PostgreSQL, 싱가포르 리전)에 저장합니다. 방문자 정보는 들어가지 않습니다.</li>
       </ul>
 
       <h2>YouTube API Services</h2>

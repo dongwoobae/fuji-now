@@ -13,6 +13,7 @@
 - 시각마다 후지산이 보이는 정도를 5단계(완벽·잘 보임·구름 걸림·거의 가려짐·안 보임)로 추정해 보여준다. 호수와 정상 격자의 하층·중층·상층 운량, 정상 격자의 700hPa(약 3km) 습도, 강수로 매긴다. 단계 이름은 FujiView 연구를 따랐다.
 - 매시 1분에 그 시각의 MSM 값과 리드타임별 예보를 Neon Postgres에 쌓는다. 나중에 월별 통계("8월은 안 보이는 날이 절반 이상")를 내기 위해서다. 2018-08부터의 과거 값은 `pnpm backfill`로 채운다.
 - `/stats`에서 월 × 호수별로 "보인 날" 비율과 5단계 비율을 본다. 하루 한 번 Neon에서 집계해 KV(`stats:v1`)에 넣고, 페이지는 그 키만 읽는다.
+- 낮에 1시간마다(매시 17분) 공공·허가 카메라 10대의 정지 이미지를 GPT가 5단계로 판정한다. 최신 결과는 KV(`camera:v1`), 이력은 Neon(`camera_judgement`)에 남는다. 2026-12-29부터 시험 운영 중이라 운영자 전용 `/report`에만 보인다. 설계는 `docs/specs/2026-12-29-camera-visibility-design.md`에 있다.
 - 운영자가 눈으로 본 후지산을 `/report`에 남긴다. 같은 시간대에 실측이 있으면 통계는 모델 추정 대신 실측을 쓴다.
 
 ## 로컬 실행
@@ -43,6 +44,7 @@ pnpm test
   3. `pnpm camera:eval run gpt-6.2-sol`: 같은 사진을 AI가 판정하고 대조한다. 끊기면 다시 실행해 이어 한다.
   4. `pnpm camera:eval probe gpt-6.2-sol`: 운영 카메라와 이상 사진(어두움·점검 화면)을 한 번씩 판정한다. 낮에 돌린다.
   - 사진과 결과는 커밋되지 않는 `work/camera-eval/`에 둔다. 사진 출처는 環境省 インターネット自然研究所(公共データ利用規約 1.0)다.
+- 카메라 판정을 로컬에서 돌리려면 아래의 방법으로 스냅샷을 먼저 채우고 `cron=17+*+*+*+*`로 부른다. 낮에만 돌고 OpenAI 비용이 든다. `.env.local`의 `DATABASE_URL`은 운영 DB이므로, `.dev.vars`에 시험용 Neon 브랜치 주소와 `OPENAI_API_KEY`·`REPORT_CODE`를 두고 한다.
 - 실측 페이지를 로컬에서 쓰려면 `.dev.vars`에 `REPORT_CODE`와 `DATABASE_URL`을 둔다. `pnpm start`(빌드 결과)는 `dist/server/.dev.vars`를 읽는다.
 - Open-Meteo 요청 형식을 바꾸면 `pnpm exec tsx scripts/capture-open-meteo-fixture.ts`로 테스트 데이터를 다시 받는다(`lib/__fixtures__/README.md`).
 - 로컬 KV는 처음에 비어 있어 "준비 중"이 보인다. 개발 서버를 띄운 뒤 `curl "http://localhost:5173/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`로 예약 작업을 한 번 돌리면 채워진다. 기록·통계 작업은 `cron=1+*+*+*+*`로 부른다. 빌드 결과(`pnpm start`)에서는 포트 8799로 같은 경로를 부른다.
@@ -51,7 +53,7 @@ pnpm test
 
 main에 병합하면 GitHub Actions(`.github/workflows/ci.yml`)가 lint·typecheck·test·build를 거쳐 배포한다. PR에서는 배포만 빼고 같은 검사와 빌드가 돈다. 문서(`docs/**`, `*.md`)만 바뀐 커밋에서는 돌지 않는다.
 
-배포에는 GitHub Secret `CLOUDFLARE_API_TOKEN`과 `DATABASE_URL`(배포 전 마이그레이션)이 필요하다. Cloudflare 대시보드에서 "Edit Cloudflare Workers" 템플릿으로 만들고, 범위를 이 계정과 dwoobae.com 존으로 좁힌다. `YOUTUBE_API_KEY`·`DATABASE_URL`·`REPORT_CODE`는 워커 secret이라 배포해도 유지된다.
+배포에는 GitHub Secret `CLOUDFLARE_API_TOKEN`과 `DATABASE_URL`(배포 전 마이그레이션)이 필요하다. Cloudflare 대시보드에서 "Edit Cloudflare Workers" 템플릿으로 만들고, 범위를 이 계정과 dwoobae.com 존으로 좁힌다. `YOUTUBE_API_KEY`·`OPENAI_API_KEY`·`DATABASE_URL`·`REPORT_CODE`는 워커 secret이라 배포해도 유지된다.
 
 로컬에서 직접 배포하는 것은 CI 검사를 거치지 않는 비상 경로다.
 
@@ -74,16 +76,17 @@ pnpm run deploy            # `pnpm deploy`는 pnpm 내장 명령이라 다르게
 | Neon 프로젝트 `rapid-smoke-03243240` (브랜치 `production`, 싱가포르) | Neon 콘솔에서 만든다. 테이블은 `pnpm db:migrate` | `pnpm db:studio`, 또는 `wrangler tail`의 `"event":"record"` 로그 |
 | secret `DATABASE_URL` | Neon 콘솔 Connect의 pooled 연결 문자열을 `wrangler secret put DATABASE_URL`, `gh secret set DATABASE_URL -R dongwoobae/fuji-now`, `.env.local`에 넣는다 | `pnpm exec wrangler secret list` |
 | secret `REPORT_CODE` | 길고 무작위인 문자열(예: `openssl rand -base64 32`)을 `wrangler secret put REPORT_CODE`로 넣는다. 바꾸면 기존 로그인이 모두 풀린다 | `/report`에서 로그인 |
+| secret `OPENAI_API_KEY` | fuji-now 전용 OpenAI 프로젝트의 키를 `wrangler secret put OPENAI_API_KEY`로 넣는다. 프로젝트에 월 지출 한도를 건다. 없으면 카메라 판정만 쉰다 | `wrangler tail`의 `"event":"camera"` 로그. `skipped`가 `no-key`면 없는 것이다 |
 | secret `YOUTUBE_API_KEY` | `.env.local`에서 읽어 `wrangler secret put YOUTUBE_API_KEY`로 넘긴다 | `pnpm exec wrangler secret list` |
 | GitHub Secret `CLOUDFLARE_API_TOKEN` | Cloudflare 대시보드에서 만들어 `gh secret set CLOUDFLARE_API_TOKEN -R dongwoobae/fuji-now`로 넣는다 | `gh secret list -R dongwoobae/fuji-now` |
-| 예약 작업 `*/5 * * * *`(스냅샷), `1 * * * *`(기록·통계) | `wrangler.jsonc`의 `triggers.crons`. 배포할 때 함께 등록된다. 계정당 5개 한도를 다른 워커와 함께 쓴다 | `pnpm exec wrangler tail fuji-now` |
+| 예약 작업 `*/5 * * * *`(스냅샷), `1 * * * *`(기록·통계), `17 * * * *`(카메라 판정) | `wrangler.jsonc`의 `triggers.crons`. 배포할 때 함께 등록된다. 계정당 5개 한도를 다른 워커와 함께 쓴다 | `pnpm exec wrangler tail fuji-now` |
 
 `wrangler.jsonc`에서 바인딩을 지워도 실제 자원은 남는다. 사이트를 내릴 때는 아래 순서로 지운다.
 
 1. `pnpm exec wrangler delete fuji-now` — 워커와 예약 작업, secret이 함께 지워진다. 그 뒤 대시보드의 dwoobae.com DNS에 `fujinow` 레코드가 남았는지 확인한다.
 2. `pnpm exec wrangler kv namespace delete --binding SNAPSHOT_KV`
 3. 기록을 보관할 필요가 없으면 Neon 콘솔에서 프로젝트를 지우고, GitHub Secret `DATABASE_URL`을 지운다.
-4. Google Cloud 콘솔에서 fuji-now용 API 키를 폐기한다.
+4. Google Cloud 콘솔에서 fuji-now용 API 키를, OpenAI 콘솔에서 fuji-now 프로젝트의 키를 폐기한다.
 5. Cloudflare 대시보드에서 fuji-now 배포용 API 토큰을 폐기하고, GitHub Secret을 지운다.
 
 ## 구조
@@ -91,11 +94,12 @@ pnpm run deploy            # `pnpm deploy`는 pnpm 내장 명령이라 다르게
 | 경로 | 내용 |
 |---|---|
 | `.github/workflows/ci.yml` | PR·main 검사와 main 배포 |
-| `worker/index.ts` | 워커 진입점. `fetch`는 vinext, `scheduled`는 cron에 따라 스냅샷 또는 기록·통계 작업 |
+| `worker/index.ts` | 워커 진입점. `fetch`는 vinext, `scheduled`는 cron에 따라 스냅샷, 기록·통계, 카메라 판정 작업 |
 | `worker/snapshot-job.ts` | 5분 주기 작업: 방송 여부·기상 조회 → 스냅샷 저장 |
 | `worker/record-job.ts` | 매시 1분 실행: 73시간 예보 조회 → Neon에 기록 |
 | `lib/visibility.ts` | 5단계 등급 정의·기준값 |
-| `lib/camera/` | 정지 이미지 카메라 목록, GPT 가시성 판정, 사람 등급과의 대조 |
+| `worker/camera-job.ts` | 매시 17분 실행: 카메라 사진 판정 → KV·Neon에 저장 |
+| `lib/camera/` | 정지 이미지 카메라 목록, GPT 가시성 판정, KV 읽기/쓰기, 사람 등급과의 대조 |
 | `lib/record.ts` | 예보 응답을 기록 행으로 나누기 |
 | `lib/db/`, `drizzle/`, `drizzle.config.ts` | Neon 스키마·클라이언트·쿼리, 마이그레이션 |
 | `lib/report.ts`, `app/report/` | 실측 기록 페이지(운영자 전용)와 입력 검사·쿠키 확인 |
@@ -113,7 +117,7 @@ pnpm run deploy            # `pnpm deploy`는 pnpm 내장 명령이라 다르게
 
 ## 외부 데이터 이용 시 주의
 
-- 카메라 영상과 이미지의 권리는 각 운영자에게 있다. YouTube 영상은 임베드 플레이어로만 보여주고, 허가 없이 프레임이나 이미지를 자동으로 수집하지 않는다.
+- 카메라 영상과 이미지의 권리는 각 운영자에게 있다. YouTube 영상은 임베드 플레이어로만 보여주고 프레임을 뜨지 않는다. AI 판정에는 공공 라이선스(국토교통성 후지사방사무소, 公共データ利用規約 1.0)나 제공자의 허가(케이블TV 가와구치코, Fujiyama.TV. 비상업적 이용)가 있는 정지 이미지만 쓴다. 사진은 저장하거나 싣지 않고 등급만 남긴다. 광고나 유료 기능을 붙이면 허가 조건이 깨진다.
 - 사이코 카드의 참고 사진(`public/photos/saiko-2025-11.jpg`)은 Wikimedia Commons의 CC0 사진이다. 출처 표기 의무는 없지만 사진 아래에 적는다.
 - Open-Meteo 데이터는 CC BY 4.0이라 출처를 표기해야 한다. 무료 API는 비상업용에만 쓸 수 있다.
 - 기상청 AMeDAS 관측은 공공데이터 이용규약에 따라 「出典：気象庁ホームページ」를 표기한다. 기상청 웹사이트가 쓰는 JSON이라 형식이 바뀔 수 있고, 그러면 관측 줄만 사라진다.

@@ -42,9 +42,9 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "gpt-6.2-sol": { input: 2, output: 10 },
   "gpt-6.3-astra": { input: 8, output: 40 },
 };
-// 카메라 10대 기준: 평균 달 하루 25회 × 30일, 낮이 가장 긴 달 하루 30회 × 31일
-const AVERAGE_MONTH = 7_500;
-const LONGEST_MONTH = 9_300;
+// 카메라 10대 기준: 평균 달 하루 12회 × 30일, 낮이 가장 긴 달 하루 15회 × 31일
+const AVERAGE_MONTH = 3_600;
+const LONGEST_MONTH = 4_650;
 
 type Photo = { id: string; forecast: VisibilityGrade };
 type Labels = Record<string, VisibilityGrade | "unusable">;

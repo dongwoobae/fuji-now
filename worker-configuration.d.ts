@@ -5,6 +5,7 @@ interface __BaseEnv_Env {
 	YOUTUBE_API_KEY: string;
 	DATABASE_URL: string;
 	REPORT_CODE: string;
+	OPENAI_API_KEY: string;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
@@ -17,5 +18,5 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "YOUTUBE_API_KEY" | "DATABASE_URL" | "REPORT_CODE">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "YOUTUBE_API_KEY" | "DATABASE_URL" | "REPORT_CODE" | "OPENAI_API_KEY">> {}
 }
