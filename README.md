@@ -43,6 +43,7 @@ pnpm test
   2. `pnpm camera:eval label`: 브라우저에서 사람이 등급을 매긴다. AI 결과를 보기 전에 끝낸다. `label clear,cloudy`처럼 등급을 주면 지금 그 등급인 사진만 다시 매긴다.
   3. `pnpm camera:eval run gpt-6.2-sol`: 같은 사진을 AI가 판정하고 대조한다. 끊기면 다시 실행해 이어 한다.
   4. `pnpm camera:eval probe gpt-6.2-sol`: 운영 카메라와 이상 사진(어두움·점검 화면)을 한 번씩 판정한다. 낮에 돌린다.
+  - 앞의 세 명령에 `--source susono`를 붙이면 스소노시청 카메라(남동쪽, 2020~2024년 2월)의 사진으로 따로 검증한다. 질문을 고칠 때 쓰지 않는 자료이므로 여기서 틀린 것에 맞춰 질문을 고치지 않는다. 사진 출처는 ©susonocity(CC BY 4.0)이고 `work/camera-eval-susono/`에 둔다.
   - 사진과 결과는 커밋되지 않는 `work/camera-eval/`에 둔다. 사진 출처는 環境省 インターネット自然研究所(公共データ利用規約 1.0)다.
 - 카메라 판정을 로컬에서 돌리려면 아래의 방법으로 스냅샷을 먼저 채우고 `cron=17+*+*+*+*`로 부른다. 낮에만 돌고 OpenAI 비용이 든다. `.env.local`의 `DATABASE_URL`은 운영 DB이므로, `.dev.vars`에 시험용 Neon 브랜치 주소와 `OPENAI_API_KEY`·`REPORT_CODE`를 두고 한다.
 - 실측 페이지를 로컬에서 쓰려면 `.dev.vars`에 `REPORT_CODE`와 `DATABASE_URL`을 둔다. `pnpm start`(빌드 결과)는 `dist/server/.dev.vars`를 읽는다.

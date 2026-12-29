@@ -3,10 +3,12 @@
 //   pnpm camera:eval label [등급,등급]    브라우저에서 등급을 매긴다. 등급을 주면 지금 그 등급인 사진만 다시 매긴다
 //   pnpm camera:eval run <모델>           같은 사진을 AI가 판정하고 대조한다 (.env.local의 OPENAI_API_KEY)
 //   pnpm camera:eval probe <모델>         운영 카메라와 이상 사진을 한 번씩 판정한다
-// 사진 출처: 環境省 インターネット自然研究所(公共データ利用規約 1.0). work/는 커밋되지 않는다.
+// 앞의 세 명령에 --source susono를 붙이면 다른 방향의 사진으로 따로 검증한다(기본은 fujiyoshida).
+// 사진 출처: 環境省 インターネット自然研究所(公共データ利用規約 1.0), 裾野市 ©susonocity(CC BY 4.0). work/는 커밋되지 않는다.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { CAMERAS } from "../lib/camera/cameras";
@@ -22,16 +24,12 @@ import {
   type JudgeTarget,
 } from "../lib/camera/judge";
 import { createDb, describeError } from "../lib/db/client";
+import type { LakeId } from "../lib/lakes";
 import { GRADE_DESCRIPTION, GRADE_LABEL, VISIBILITY_GRADES, type VisibilityGrade } from "../lib/visibility";
 import { requireDatabaseUrl } from "./env";
+import { readSusonoPhoto } from "./susono-archive";
 
-const DIR = join("work", "camera-eval");
-const PHOTO_DIR = join(DIR, "photos");
-const PHOTOS_FILE = join(DIR, "photos.json");
-const LABELS_FILE = join(DIR, "labels.json");
 const LABEL_PORT = 4599;
-const FIRST_DAY = "2026-10-01";
-const CLEAR_VIEW = "숲 위로 정상과 산허리가 크게 보인다";
 const JUDGE_TIMEOUT_MS = 90_000;
 const CONCURRENCY = 4;
 
@@ -58,7 +56,16 @@ const readJson = <T>(file: string): T => JSON.parse(readFileSync(file, "utf8")) 
 // 쓰는 도중에 꺼져도 사람이 매긴 등급이 잘리지 않게 새 파일로 쓰고 바꿔 넣는다.
 function writeJson(file: string, value: unknown) {
   writeFileSync(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`);
-  renameSync(`${file}.tmp`, file);
+  // Windows에서는 백신이 방금 쓴 파일을 잡고 있는 동안 바꿔 넣기가 EPERM으로 실패한다.
+  for (let left = 20; ; left -= 1) {
+    try {
+      renameSync(`${file}.tmp`, file);
+      return;
+    } catch (error) {
+      if (left === 0) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
 }
 
 function fail(message: string): never {
@@ -69,6 +76,52 @@ function fail(message: string): never {
 // id는 일본 시각 YYYYMMDDHH다.
 const archiveUrl = (id: string) =>
   `https://www.sizenken.biodic.go.jp/camera_img/117_c/image/${id.slice(0, 4)}/${id.slice(4, 6)}/${id.slice(6, 8)}/NCS${id}000000.jpg`;
+
+type Source = {
+  dir: string;
+  clearView: string;
+  // 날씨가 섞이게 고를 때 쓰는 예보 지점과 기간
+  point: LakeId;
+  period: ReturnType<typeof sql>;
+  // 없는 시각은 null
+  download: (id: string) => Promise<Buffer | null>;
+  // AI에 넘기는 주소
+  judgeUrl: (id: string) => string;
+};
+
+const FUJIYOSHIDA_VIEW = "숲 위로 정상과 산허리가 크게 보인다";
+const SOURCES: Record<string, Source> = {
+  // 질문을 고칠 때 쓴 사진이다(북동쪽, 2026년 10~12월).
+  fujiyoshida: {
+    dir: join("work", "camera-eval"),
+    clearView: FUJIYOSHIDA_VIEW,
+    point: "kawaguchiko",
+    period: sql`time >= '2026-10-01T00:00:00+09:00' and time < date_trunc('day', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'`,
+    download: async (id) => {
+      const response = await fetch(archiveUrl(id), { signal: AbortSignal.timeout(20_000) });
+      if (response.status === 404) return null;
+      if (!response.ok || !response.headers.get("content-type")?.startsWith("image/")) throw new Error(`${archiveUrl(id)} ${response.status}`);
+      return Buffer.from(await response.arrayBuffer());
+    },
+    judgeUrl: archiveUrl,
+  },
+  // 질문을 고칠 때 쓰지 않은 사진이다(남동쪽, 눈 덮인 2020~2024년 2월). 여기에 맞춰 질문을 고치면 검증의 뜻이 없어진다.
+  susono: {
+    dir: join("work", "camera-eval-susono"),
+    clearView: "정면에 정상과 산허리가 크게 보이고 산기슭은 앞의 낮은 산에 가린다",
+    point: "yamanakako",
+    period: sql`time >= '2020-01-01T00:00:00+09:00' and time < '2025-01-01T00:00:00+09:00' and extract(month from time at time zone 'Asia/Tokyo') = 2`,
+    download: readSusonoPhoto,
+    // zip 안의 사진이라 주소가 없다. 받아 둔 파일을 그대로 넘긴다.
+    judgeUrl: (id) => `data:image/jpeg;base64,${readFileSync(join("work", "camera-eval-susono", "photos", `${id}.jpg`)).toString("base64")}`,
+  },
+};
+
+const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { source: { type: "string", default: "fujiyoshida" } } });
+const source = SOURCES[options.source] ?? fail(`--source는 ${Object.keys(SOURCES).join(", ")} 가운데 하나다`);
+const PHOTO_DIR = join(source.dir, "photos");
+const PHOTOS_FILE = join(source.dir, "photos.json");
+const LABELS_FILE = join(source.dir, "labels.json");
 
 function requirePhotos(): Photo[] {
   if (!existsSync(PHOTOS_FILE)) fail("사진이 없다. 먼저 pnpm camera:eval pick");
@@ -93,9 +146,7 @@ async function pick(perGradeArg: string | undefined) {
   const result = await db.execute(sql`
     select to_char(time at time zone 'Asia/Tokyo', 'YYYYMMDDHH24') as id, grade::text as forecast
     from weather_hourly
-    where point = 'kawaguchiko' and daylight and grade is not null
-      and time >= ${`${FIRST_DAY}T00:00:00+09:00`}::timestamptz
-      and time < date_trunc('day', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'
+    where point = ${source.point} and daylight and grade is not null and ${source.period}
     order by md5(time::text)
   `);
   const candidates = z.array(z.object({ id: z.string().regex(/^\d{10}$/), forecast: z.enum(VISIBILITY_GRADES) })).parse(result.rows);
@@ -109,11 +160,10 @@ async function pick(perGradeArg: string | undefined) {
     for (const candidate of candidates) {
       if (days.size >= perGrade) break;
       if (candidate.forecast !== grade || picked.has(candidate.id) || days.has(candidate.id.slice(0, 8))) continue;
-      const response = await fetch(archiveUrl(candidate.id), { signal: AbortSignal.timeout(20_000) });
+      const photo = await source.download(candidate.id);
       await sleep(1_000);
-      if (response.status === 404) continue;
-      if (!response.ok || !response.headers.get("content-type")?.startsWith("image/")) fail(`${archiveUrl(candidate.id)} ${response.status}`);
-      writeFileSync(join(PHOTO_DIR, `${candidate.id}.jpg`), Buffer.from(await response.arrayBuffer()));
+      if (photo === null) continue;
+      writeFileSync(join(PHOTO_DIR, `${candidate.id}.jpg`), photo);
       photos.push(candidate);
       picked.add(candidate.id);
       days.add(candidate.id.slice(0, 8));
@@ -138,7 +188,7 @@ button{font:inherit;padding:12px;border:1px solid #cbdde0;border-radius:12px;bac
 button small{display:block;margin-top:4px;color:#58717b}button[aria-pressed=true]{border-color:#133f50;box-shadow:inset 0 0 0 2px #133f50}
 nav{display:flex;justify-content:space-between;align-items:center;margin:12px 0}</style>
 <nav><button id="prev">← 이전</button><strong id="count"></strong><button id="next">다음 →</button></nav>
-<img id="photo" alt="등급을 매길 사진"><p>이 카메라에 맑은 날 보이는 범위: ${CLEAR_VIEW}. 숫자 키 1~6으로도 고를 수 있다.</p>
+<img id="photo" alt="등급을 매길 사진"><p>이 카메라에 맑은 날 보이는 범위: ${source.clearView}. 숫자 키 1~6으로도 고를 수 있다.</p>
 <div class="buttons" id="buttons"></div><p id="status" role="status"></p>
 <script>
 const ids=${JSON.stringify(ids)},labels=${JSON.stringify(labels)},options=${JSON.stringify(buttons)};
@@ -247,8 +297,8 @@ function printCost(model: string, answers: Answer[]) {
 async function run(model: string) {
   const photos = requirePhotos();
   const apiKey = requireApiKey();
-  const prompt = buildPrompt(CLEAR_VIEW);
-  const file = join(DIR, `result-${model}-v${PROMPT_VERSION}.json`);
+  const prompt = buildPrompt(source.clearView);
+  const file = join(source.dir, `result-${model}-v${PROMPT_VERSION}.json`);
   const result: ResultFile = existsSync(file) ? readJson<ResultFile>(file) : { model, promptVersion: PROMPT_VERSION, prompt, answers: {} };
   if (result.prompt !== prompt) fail(`${file}의 질문이 지금과 다르다. PROMPT_VERSION을 올려라`);
 
@@ -261,7 +311,7 @@ async function run(model: string) {
     Array.from({ length: CONCURRENCY }, async () => {
       for (let photo = queue.shift(); photo && failed === null; photo = queue.shift()) {
         try {
-          result.answers[photo.id] = await ask({ imageUrl: archiveUrl(photo.id), clearView: CLEAR_VIEW }, apiKey, model);
+          result.answers[photo.id] = await ask({ imageUrl: source.judgeUrl(photo.id), clearView: source.clearView }, apiKey, model);
           writeJson(file, result);
         } catch (error) {
           if (error instanceof OpenAiError && error.status === 400) unread.push(`${photo.id} (${error.message})`);
@@ -307,7 +357,7 @@ async function probe(model: string) {
   const apiKey = requireApiKey();
   const targets: (JudgeTarget & { name: string })[] = [
     ...CAMERAS.map((camera) => ({ name: camera.id, imageUrl: camera.imageUrl, clearView: camera.clearView })),
-    ...["2026120520", "2026121020", "2026122020"].map((id) => ({ name: `어두움 ${id}`, imageUrl: archiveUrl(id), clearView: CLEAR_VIEW })),
+    ...["2026120520", "2026121020", "2026122020"].map((id) => ({ name: `어두움 ${id}`, imageUrl: archiveUrl(id), clearView: FUJIYOSHIDA_VIEW })),
     {
       // 2026-12-29에는 점검 화면이었다. 돌리기 전에 열어 보고 평소 화면이면 결과를 그렇게 읽는다.
       name: "시즈오카현 후지노미야",
@@ -330,7 +380,7 @@ async function probe(model: string) {
   printCost(model, answers.filter((answer) => answer !== null));
 }
 
-const [command, argument] = process.argv.slice(2);
+const [command, argument] = positionals;
 try {
   if (command === "pick") await pick(argument);
   else if (command === "label") label(argument);
