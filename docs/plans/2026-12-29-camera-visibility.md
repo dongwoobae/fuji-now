@@ -576,7 +576,7 @@ Run: `pnpm exec vitest run lib/camera/view.test.ts` — Expected: 구현 전 FAI
 
 - [ ] **Step 3: 화면을 만든다**
 
-- `CameraDirections({ readings, sunrise, sunset, renderedAt })` **클라이언트** 컴포넌트를 소개 글과 비교 표 사이에 둔다. 처음에는 `renderedAt`(서버 시각)으로, 그다음은 `components/freshness.tsx`처럼 1분마다 브라우저 시각으로 `directionViews`와 `isNight`를 다시 계산한다. 열어 둔 화면에 90분 지난 등급이나 밤 등급이 남지 않게 하기 위해서다. 스냅샷이 없어도 보여준다. 페이지는 스냅샷과 KV 결과를 `Promise.all`로 함께 읽는다.
+- `CameraDirections({ readings, sunrise, sunset, renderedAt })` **클라이언트** 컴포넌트를 소개 글과 비교 표 사이에 둔다. 처음에는 `renderedAt`(서버 시각)으로, 그다음은 `components/freshness.tsx`처럼 1분마다 브라우저 시각으로 `directionViews`와 `isNight`를 다시 계산한다. 열어 둔 화면에 90분 지난 등급이나 밤 등급이 남지 않게 하기 위해서다. 스냅샷이 없어도 보여준다. 페이지는 스냅샷과 KV 결과를 `Promise.all`로 함께 읽는다. `readReadings`는 KV 오류를 던지므로 페이지에서는 잡아 빈 목록으로 본다.
 - 제목 "지금 카메라로 본 후지산", 보조 글 "AI 판정 · 1시간마다", 아래 안내 "사진을 AI가 보고 매긴 등급입니다. 예보가 아닙니다. 장소 이름을 누르면 원본 카메라가 열립니다."
 - 밤이면 카드 대신 "밤에는 판정하지 않습니다. 일출 뒤 다시 시작합니다." 한 줄.
 - 카드 구성과 문구는 설계 "화면"의 그림을 따른다. 등급은 `GradeChip`, 사진 시각은 `formatJstTime`에 "사진"을 붙인다(예: "14:28 사진"). 장소 링크는 `target="_blank" rel="noopener noreferrer"`.

@@ -30,6 +30,12 @@ export function isNight(now: Date, sunrise: string | null, sunset: string | null
   return t < Date.parse(sunrise) || t > Date.parse(sunset);
 }
 
+// isNight는 모르면 false(낮)라 화면에만 쓴다. 이쪽은 셋 중 하나라도 시각으로 읽히지 않으면 false라 비용이 드는 작업에 쓴다.
+export function isDaylight(at: Date, sunrise: string | null, sunset: string | null): boolean {
+  const t = at.getTime();
+  return t >= Date.parse(sunrise ?? "") && t <= Date.parse(sunset ?? "");
+}
+
 export function windLabel(speed: number): "잔잔함" | "물결 있음" {
   return speed <= CALM_WIND_MAX_MS ? "잔잔함" : "물결 있음";
 }

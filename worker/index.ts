@@ -1,4 +1,5 @@
 import handler from "vinext/server/fetch-handler";
+import { CAMERA_CRON, runCameraJob } from "./camera-job";
 import { RECORD_CRON, runRecordJob } from "./record-job";
 import { runSnapshotJob } from "./snapshot-job";
 import { runStatsJob } from "./stats-job";
@@ -13,6 +14,11 @@ export default {
       const at = new Date(controller.scheduledTime);
       ctx.waitUntil(runRecordJob(env, at));
       ctx.waitUntil(runStatsJob(env, at));
+      return;
+    }
+    if (controller.cron === CAMERA_CRON) {
+      // 예정 시각이 아니라 실제 시각이어야 사진의 나이가 맞는다.
+      ctx.waitUntil(runCameraJob(env, new Date()));
       return;
     }
     ctx.waitUntil(runSnapshotJob(env, new Date()));

@@ -84,7 +84,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
-      # YOUTUBE_API_KEY·DATABASE_URL·REPORT_CODE는 워커 secret이라 배포해도 유지된다. 여기서 넘기지 않는다.
+      # YOUTUBE_API_KEY·OPENAI_API_KEY·DATABASE_URL·REPORT_CODE는 워커 secret이라 배포해도 유지된다. 여기서 넘기지 않는다.
       - name: Deploy to Cloudflare
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: pnpm exec wrangler deploy --config dist/server/wrangler.json
