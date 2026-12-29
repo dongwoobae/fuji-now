@@ -1,4 +1,5 @@
 import { boolean, index, integer, pgEnum, pgTable, primaryKey, real, serial, smallint, text, timestamp } from "drizzle-orm/pg-core";
+import { COVERS, PROBLEMS } from "../camera/judge";
 import { VISIBILITY_GRADES } from "../visibility";
 
 export const gradeEnum = pgEnum("visibility_grade", VISIBILITY_GRADES);
@@ -58,6 +59,26 @@ export const humanReport = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("human_report_place_observed_at_idx").on(t.place, t.observedAt)],
+);
+
+// 카메라 사진을 AI가 본 결과. 사람 실측과 섞지 않는다: calibrate가 human_report를 정답으로 쓴다.
+// image_updated_at은 제공자가 사진을 올린 시각이고 실제 촬영보다 몇 분 늦다. usable이 거짓이면 grade가 없고 problem에 이유가 있다.
+export const cameraJudgement = pgTable(
+  "camera_judgement",
+  {
+    cameraId: text("camera_id").notNull(),
+    imageUpdatedAt: timestamp("image_updated_at", { withTimezone: true }).notNull(),
+    // 호숫가 카메라만. 카메라 목록이 바뀌어도 그때의 호수가 남게 행에 둔다.
+    lake: text("lake"),
+    usable: boolean("usable").notNull(),
+    problem: text("problem", { enum: PROBLEMS }),
+    cover: text("cover", { enum: COVERS }),
+    grade: gradeEnum("grade"),
+    model: text("model").notNull(),
+    promptVersion: smallint("prompt_version").notNull(),
+    judgedAt: timestamp("judged_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.cameraId, t.imageUpdatedAt] }), index("camera_judgement_image_updated_at_idx").on(t.imageUpdatedAt)],
 );
 
 export type WeatherHourlyRow = typeof weatherHourly.$inferInsert;

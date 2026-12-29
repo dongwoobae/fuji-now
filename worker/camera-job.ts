@@ -1,7 +1,8 @@
 import { CAMERAS, type StillCamera } from "../lib/camera/cameras";
 import { JUDGE_MODEL, judgeImage, PROMPT_VERSION, type CameraJudgement } from "../lib/camera/judge";
 import { readReadings, writeReadings, type Reading } from "../lib/camera/state";
-import { describeError } from "../lib/db/client";
+import { insertJudgements } from "../lib/db/camera";
+import { createDb, describeError } from "../lib/db/client";
 import { readSnapshot } from "../lib/snapshot/store";
 import { isDaylight } from "../lib/view";
 
@@ -16,6 +17,10 @@ export type CameraEnv = { SNAPSHOT_KV: KVNamespace; OPENAI_API_KEY?: string; DAT
 type Save = (databaseUrl: string, rows: readonly CameraJudgement[]) => Promise<void>;
 type Tokens = { inputTokens: number; outputTokens: number };
 type Outcome = { reading: Reading | null; row?: CameraJudgement; tokens?: Tokens };
+
+export async function saveJudgements(databaseUrl: string, rows: readonly CameraJudgement[]): Promise<void> {
+  await insertJudgements(createDb(databaseUrl), rows);
+}
 
 // 사진을 내려받지 않고 시각만 본다. 이미지 본문을 다루면 무료 플랜의 CPU 한도에 걸린다.
 // Fujiyama.TV는 Last-Modified 대신 X-Cam-Time을 준다.
@@ -59,7 +64,7 @@ async function readCamera(
   };
 }
 
-export async function runCameraJob(env: CameraEnv, now: Date, save: Save = async () => {}): Promise<void> {
+export async function runCameraJob(env: CameraEnv, now: Date, save: Save = saveJudgements): Promise<void> {
   const log = (result: Record<string, unknown>) => console.log(JSON.stringify({ event: "camera", ...result }));
   const skip = (skipped: string) => log({ written: false, skipped });
 
