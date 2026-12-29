@@ -10,6 +10,8 @@ import { isDaylight } from "../lib/view";
 export const CAMERA_CRON = "17 * * * *";
 export const STALE_PHOTO_MS = 30 * 60 * 1000;
 export const FUTURE_PHOTO_MS = 5 * 60 * 1000;
+// Fujiyama.TV는 1분마다 사진을 바꾼다. 이만큼의 차이는 등급과 시간대에 영향이 없다.
+export const PHOTO_DRIFT_MS = 2 * 60 * 1000;
 const HEAD_TIMEOUT_MS = 10_000;
 const JUDGE_TIMEOUT_MS = 60_000;
 
@@ -53,8 +55,9 @@ async function readCamera(
   if (previous?.imageUpdatedAt === imageUpdatedAt && previous.status !== "stale") return { reading: previous };
 
   const { judgement, model, ...tokens } = await judgeImage(camera, apiKey, AbortSignal.timeout(JUDGE_TIMEOUT_MS));
-  // 주소가 같아서 AI가 어느 사진을 받아 갔는지 알 수 없다. 그 사이 바뀌었으면 시각과 등급이 어긋날 수 있어 버린다.
-  if ((await photoTimeOf(camera))?.getTime() !== updatedAt.getTime()) throw new Error("photo changed while judging");
+  // 주소가 같아서 AI가 어느 사진을 받아 갔는지 알 수 없다. 그 사이 크게 바뀌었으면 시각과 등급이 어긋날 수 있어 버린다.
+  const latest = await photoTimeOf(camera);
+  if (latest === null || Math.abs(latest.getTime() - updatedAt.getTime()) > PHOTO_DRIFT_MS) throw new Error("photo changed while judging");
 
   const { usable, problem, cover, grade } = judgement;
   return {

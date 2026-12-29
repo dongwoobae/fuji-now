@@ -183,6 +183,15 @@ describe("runCameraJob", () => {
     expect(save.mock.calls[0][1].map((row) => row.cameraId)).not.toContain(FIRST.id);
   });
 
+  // Fujiyama.TV는 1분마다 사진을 바꾼다. 이것까지 버리면 모토스코 기록이 자주 빈다.
+  it("keeps the answer when the photo was only a minute newer", async () => {
+    stubFetch({ head: (_url, nth) => photo(minutesBefore(nth === 2 ? 4 : 5)) });
+    const { kv, readings } = fakeKv();
+    await runCameraJob(env(kv), NOW, vi.fn(async () => {}));
+    expect(readings()).toHaveLength(CAMERAS.length);
+    expect(readings()[0]).toMatchObject({ grade: "cloudy", imageUpdatedAt: minutesBefore(5).toISOString() });
+  });
+
   it("keeps the previous reading of one failed camera and still judges the others", async () => {
     stubFetch({ judge: (url) => (url === FIRST.imageUrl ? Response.json({}, { status: 429 }) : Response.json(answer("cloudy"))) });
     const before = reading(FIRST.id, minutesBefore(60));
