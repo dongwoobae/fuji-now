@@ -59,12 +59,21 @@ const answer = (grade: string) => ({
 function stubFetch(options: { head?: (url: string, nth: number) => Response; judge?: (imageUrl: string) => Response } = {}) {
   const heads = new Map<string, number>();
   const judged: string[] = [];
+  const sent: string[] = [];
+  const inFlight = { now: 0, max: 0 };
   const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === "https://api.openai.com/v1/responses") {
-      const imageUrl = JSON.parse(String(init?.body)).input[0].content[0].image_url as string;
-      judged.push(imageUrl);
-      return options.judge?.(imageUrl) ?? Response.json(answer("cloudy"));
+      // 캐시를 피하려고 붙인 t를 떼고 본다. 떼기 전 주소는 sent에 남긴다.
+      const imageUrl = new URL(JSON.parse(String(init?.body)).input[0].content[0].image_url as string);
+      sent.push(String(imageUrl));
+      imageUrl.searchParams.delete("t");
+      judged.push(String(imageUrl));
+      inFlight.now += 1;
+      inFlight.max = Math.max(inFlight.max, inFlight.now);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      inFlight.now -= 1;
+      return options.judge?.(String(imageUrl)) ?? Response.json(answer("cloudy"));
     }
     if (init?.method !== "HEAD") throw new Error(`unexpected fetch ${init?.method} ${url}`);
     const nth = (heads.get(url) ?? 0) + 1;
@@ -72,7 +81,7 @@ function stubFetch(options: { head?: (url: string, nth: number) => Response; jud
     return options.head?.(url, nth) ?? photo(minutesBefore(5));
   });
   vi.stubGlobal("fetch", fetchMock);
-  return { fetchMock, judged };
+  return { fetchMock, judged, sent, inFlight };
 }
 
 const photo = (updatedAt: Date | null, header = "Last-Modified") =>
@@ -106,6 +115,8 @@ describe("runCameraJob", () => {
     ["without a snapshot", null, NOW, "sk-test", "no-sun-times"],
     ["without sun times", snapshot({ sunrise: null, sunset: null }), NOW, "sk-test", "no-sun-times"],
     ["with unreadable sun times", snapshot({ sunrise: "", sunset: "" }), NOW, "sk-test", "no-sun-times"],
+    // 스냅샷 작업이 어제 멈췄다. 밤이라고 적으면 진짜 이유가 가려진다.
+    ["with yesterday's sun times", snapshot({ sunrise: "2026-12-28T06:50:00+09:00", sunset: "2026-12-28T16:36:00+09:00" }), NOW, "sk-test", "no-sun-times"],
     ["without a key", DAY, NOW, undefined, "no-key"],
   ])("never calls out %s", async (_name, snap, now, key, skipped) => {
     const { fetchMock } = stubFetch();
@@ -181,6 +192,9 @@ describe("runCameraJob", () => {
     await runCameraJob(env(kv), NOW, save);
     expect(readings()).toContainEqual(before);
     expect(save.mock.calls[0][1].map((row) => row.cameraId)).not.toContain(FIRST.id);
+    // 버려도 돈은 들었다. 이번에 매기지 않은 등급은 이번 것과 구분한다.
+    expect(lastLog()).toMatchObject({ judged: CAMERAS.length - 1, inputTokens: 100 * CAMERAS.length, errors: [`${FIRST.id}: photo changed while judging`] });
+    expect(lastLog().results[0]).toBe(`${FIRST.id}:perfect(previous)`);
   });
 
   // Fujiyama.TV는 1분마다 사진을 바꾼다. 이것까지 버리면 모토스코 기록이 자주 빈다.
@@ -236,6 +250,30 @@ describe("runCameraJob", () => {
     });
     expect(readings()).toHaveLength(CAMERAS.length);
     expect(lastLog()).toMatchObject({ written: true, saved: false });
+  });
+
+  // 운영에서는 엣지가 .jpg를 캐시해 한 시간 전 사진 시각을 돌려줄 수 있다. 로컬에서는 드러나지 않는다.
+  it("bypasses caches on the way to the photo", async () => {
+    const { fetchMock, sent } = stubFetch();
+    await runCameraJob(env(fakeKv().kv), NOW, vi.fn(async () => {}));
+    const heads = fetchMock.mock.calls.filter(([, init]) => init?.method === "HEAD");
+    expect(heads.every(([, init]) => init?.cache === "no-store")).toBe(true);
+    for (const url of sent) expect(new URL(url).searchParams.get("t")).toBe(String(minutesBefore(5).getTime()));
+  });
+
+  // 워커는 응답을 기다리는 연결을 여섯 개까지만 연다. 넘치면 줄을 서는 동안 제한 시간이 흐른다.
+  it("judges at most five cameras at a time", async () => {
+    const { inFlight } = stubFetch();
+    await runCameraJob(env(fakeKv().kv), NOW, vi.fn(async () => {}));
+    expect(inFlight.max).toBeLessThanOrEqual(5);
+  });
+
+  it("keeps the valid readings when one stored entry has an old shape", async () => {
+    stubFetch({ judge: () => Response.json({}, { status: 429 }) });
+    const before = reading(CAMERAS[1].id, minutesBefore(60));
+    const { kv, readings } = fakeKv({ readings: [{ ...reading(FIRST.id, minutesBefore(60)), cover: "renamed" } as unknown as Reading, before] });
+    await runCameraJob(env(kv), NOW, vi.fn());
+    expect(readings()).toEqual([before]);
   });
 
   it("drops readings of cameras no longer listed", async () => {

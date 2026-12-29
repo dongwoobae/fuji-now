@@ -459,7 +459,7 @@ Run: `pnpm db:generate --name camera_judgement && pnpm db:check` — Expected: `
 
 - [ ] **Step 4: `/report`에 목록을 넣는다**
 
-"최근 기록" 아래에 "카메라 판정 (AI)" 패널을 더한다. 최근 40건, 열은 사진 시각 · 카메라(`pageUrl` 링크) · 판정(`GradeChip`, 없으면 "판정 불가") · 설명 · 직접 실측이다. 목록에 없는 카메라 id는 id를 그대로 보여준다. 이 조회가 실패해도 기존 입력 화면과 최근 기록은 나와야 하므로 따로 잡는다.
+"최근 기록" 아래에 "카메라 판정 (AI)" 패널을 더한다. 최근 150건(하루치), 열은 사진 시각 · 카메라(`pageUrl` 링크) · 판정(`GradeChip`, 없으면 "판정 불가") · 설명 · 직접 실측이다. 목록에 없는 카메라 id는 id를 그대로 보여준다. 이 조회가 실패해도 기존 입력 화면과 최근 기록은 나와야 하므로 따로 잡는다.
 
 문구(Task 7도 쓴다):
 
@@ -508,7 +508,7 @@ MLIT보다 앞에 두어 같은 등급이면 호숫가가 대표가 되게 한�
 | `ktv-yamanakako` | east | 야마나카코 호반 | yamanakako | `yamanakako/yamanakako.jpg` | `yamanakako.html` | 호수 건너로 정상부터 산기슭까지 보인다 |
 | `ktv-shojiko` | west | 쇼지코 호반 | shojiko | `shoji/shoji-capt.jpg` | `shoji.html` | 호수 건너로 정상과 산허리가 보이고 아래 가운데는 앞의 낮은 산이 가린다 |
 
-Fujiyama.TV(모토스코)는 먼저 낮에 사진을 한 번 열고 `HEAD`를 보내 본다. 후지산이 화면에 있고 `Last-Modified`가 있을 때만(두 번 보내 값이 실제로 바뀌는지도 본다) `fujiyama-motosuko` / west / 모토스코 호반 / motosuko / `https://fujiyama.tv/live/camimg.php?n=5&img=cam.jpg` / `https://fujiyama.tv/live/?n=5&b=0`로 넣고, `clearView`는 본 대로 적는다. `Last-Modified`가 없으면 넣지 않고 설계 문서에 남긴다. 사진 시각을 모르면 멈춘 사진을 가를 수 없다.
+Fujiyama.TV(모토스코)는 먼저 낮에 사진을 한 번 열고 `HEAD`를 보내 본다. 후지산이 화면에 있고 `Last-Modified`가 있을 때만(두 번 보내 값이 실제로 바뀌는지도 본다) `fujiyama-motosuko` / west / 모토스코 호반 / motosuko / `https://fujiyama.tv/live/camimg.php?n=5&img=cam.jpg` / `https://fujiyama.tv/live/?n=5&b=0`로 넣고, `clearView`는 본 대로 적는다. `Last-Modified`가 없고 `X-Cam-Time`이 있어 그 값을 쓰기로 하고 넣었다(2026-12-29). 낮 화면은 시험 운영에서 본다.
 
 넣은 뒤 `pnpm camera:eval probe gpt-6.2-sol`로 새 카메라가 모두 판정되는지 본다.
 - [ ] **Step 3: 문서를 고친다**

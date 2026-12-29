@@ -21,8 +21,13 @@ export type Reading = z.infer<typeof readingSchema>;
 
 // KV 오류는 그대로 던진다. 빈 목록으로 돌려주면 예약 작업이 다른 카메라의 결과까지 지우고 덮어쓴다.
 export async function readReadings(kv: KVNamespace): Promise<Reading[]> {
-  const result = z.array(readingSchema).safeParse(await kv.get(CAMERA_KEY, "json"));
-  return result.success ? result.data : [];
+  const stored = await kv.get(CAMERA_KEY, "json");
+  if (!Array.isArray(stored)) return [];
+  // 하나씩 본다. 형식이 바뀐 결과 하나 때문에 나머지까지 버리지 않게 한다.
+  return stored.flatMap((entry) => {
+    const result = readingSchema.safeParse(entry);
+    return result.success ? [result.data] : [];
+  });
 }
 
 export async function writeReadings(kv: KVNamespace, readings: readonly Reading[]): Promise<void> {

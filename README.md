@@ -44,7 +44,7 @@ pnpm test
   3. `pnpm camera:eval run gpt-6.2-sol`: 같은 사진을 AI가 판정하고 대조한다. 끊기면 다시 실행해 이어 한다.
   4. `pnpm camera:eval probe gpt-6.2-sol`: 운영 카메라와 이상 사진(어두움·점검 화면)을 한 번씩 판정한다. 낮에 돌린다.
   - 사진과 결과는 커밋되지 않는 `work/camera-eval/`에 둔다. 사진 출처는 環境省 インターネット自然研究所(公共データ利用規約 1.0)다.
-- 카메라 판정을 로컬에서 돌리려면 위의 스냅샷을 먼저 채우고 `cron=17+*+*+*+*`로 부른다. 낮에만 돌고 OpenAI 비용이 든다. `.env.local`의 `DATABASE_URL`은 운영 DB이므로, `.dev.vars`에 시험용 Neon 브랜치 주소와 `OPENAI_API_KEY`·`REPORT_CODE`를 두고 한다.
+- 카메라 판정을 로컬에서 돌리려면 아래의 방법으로 스냅샷을 먼저 채우고 `cron=17+*+*+*+*`로 부른다. 낮에만 돌고 OpenAI 비용이 든다. `.env.local`의 `DATABASE_URL`은 운영 DB이므로, `.dev.vars`에 시험용 Neon 브랜치 주소와 `OPENAI_API_KEY`·`REPORT_CODE`를 두고 한다.
 - 실측 페이지를 로컬에서 쓰려면 `.dev.vars`에 `REPORT_CODE`와 `DATABASE_URL`을 둔다. `pnpm start`(빌드 결과)는 `dist/server/.dev.vars`를 읽는다.
 - Open-Meteo 요청 형식을 바꾸면 `pnpm exec tsx scripts/capture-open-meteo-fixture.ts`로 테스트 데이터를 다시 받는다(`lib/__fixtures__/README.md`).
 - 로컬 KV는 처음에 비어 있어 "준비 중"이 보인다. 개발 서버를 띄운 뒤 `curl "http://localhost:5173/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`로 예약 작업을 한 번 돌리면 채워진다. 기록·통계 작업은 `cron=1+*+*+*+*`로 부른다. 빌드 결과(`pnpm start`)에서는 포트 8799로 같은 경로를 부른다.
@@ -94,7 +94,7 @@ pnpm run deploy            # `pnpm deploy`는 pnpm 내장 명령이라 다르게
 | 경로 | 내용 |
 |---|---|
 | `.github/workflows/ci.yml` | PR·main 검사와 main 배포 |
-| `worker/index.ts` | 워커 진입점. `fetch`는 vinext, `scheduled`는 cron에 따라 스냅샷 또는 기록·통계 작업 |
+| `worker/index.ts` | 워커 진입점. `fetch`는 vinext, `scheduled`는 cron에 따라 스냅샷, 기록·통계, 카메라 판정 작업 |
 | `worker/snapshot-job.ts` | 5분 주기 작업: 방송 여부·기상 조회 → 스냅샷 저장 |
 | `worker/record-job.ts` | 매시 1분 실행: 73시간 예보 조회 → Neon에 기록 |
 | `lib/visibility.ts` | 5단계 등급 정의·기준값 |

@@ -31,7 +31,8 @@ const ERRORS: Record<string, string> = {
 };
 
 const RECENT_LIMIT = 20;
-const JUDGEMENT_LIMIT = 40;
+// 카메라 10대를 낮에 1시간마다 보면 하루에 많아야 150건이다.
+const JUDGEMENT_LIMIT = 150;
 const placeName = (id: string) => LAKES.find((lake) => lake.id === id)?.name ?? id;
 const jstDate = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric" });
 
@@ -171,7 +172,8 @@ export default async function ReportPage({ searchParams }: Props) {
 
       <section className="panel">
         <h2>카메라 판정 (AI)</h2>
-        <p className="muted">1시간마다 카메라 사진을 AI가 보고 매긴 등급입니다. 카메라 이름을 누르면 원본이 열립니다.</p>
+        <p className="muted">1시간마다 카메라 사진을 AI가 보고 매긴 등급입니다. 카메라 이름을 누르면 그 카메라의 지금 화면이 열립니다.
+          지난 시각의 사진은 남기지 않으므로 비교는 판정 직후에 해 주세요.</p>
         {judgements === null ? (
           <p className="muted">카메라 판정을 불러오지 못했습니다.</p>
         ) : judgements.length === 0 ? (
