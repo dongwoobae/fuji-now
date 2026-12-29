@@ -37,6 +37,12 @@ pnpm test
 - 등급 기준(`lib/visibility.ts`의 `GRADE_RULES`)을 바꿨으면 배포한 뒤 `pnpm regrade`로 DB의 과거 등급을 다시 매기고, `pnpm stats:refresh`로 통계를 다시 집계한다.
 - 통계를 바로 다시 집계하려면 `pnpm stats:refresh`를 실행한다. `.env.local`의 `DATABASE_URL`로 Neon에서 집계해 운영 KV에 바로 쓰고, 월별 "5호 전체" 보인 날 비율을 터미널에 출력한다. wrangler 로그인이 필요하다.
 - 과거 MSM 값을 채우려면 `pnpm backfill`(기본 2018-08-01 ~ 어제)을 로컬에서 한 번 실행한다. `.env.local`의 `DATABASE_URL`을 쓴다. 끊기면 출력된 명령으로 이어서 실행한다. 이미 있는 시각은 비어 있는 700hPa 습도만 채우고 나머지는 그대로 둔다. 최근 며칠은 과거 예보 API가 500을 돌려줄 수 있어, 그러면 끝일을 앞당긴다.
+- 카메라 AI 판정(`lib/camera/judge.ts`)의 질문이나 모델, 단계 정의(`lib/visibility.ts`의 `GRADE_DESCRIPTION`, 질문에 들어간다)를 바꾸면 `PROMPT_VERSION`을 올리고 과거 사진으로 다시 검증한다. `.env.local`에 `DATABASE_URL`과 `OPENAI_API_KEY`가 있어야 하고, OpenAI 비용이 든다. 통과 기준은 `docs/specs/2026-12-29-camera-visibility-design.md`의 "검증"에 있다.
+  1. `pnpm camera:eval pick`: 예보 등급이 섞이게 환경성 카메라의 과거 사진을 받는다.
+  2. `pnpm camera:eval label`: 브라우저에서 사람이 등급을 매긴다. AI 결과를 보기 전에 끝낸다. `label clear,cloudy`처럼 등급을 주면 지금 그 등급인 사진만 다시 매긴다.
+  3. `pnpm camera:eval run gpt-6.2-sol`: 같은 사진을 AI가 판정하고 대조한다. 끊기면 다시 실행해 이어 한다.
+  4. `pnpm camera:eval probe gpt-6.2-sol`: 운영 카메라와 이상 사진(어두움·점검 화면)을 한 번씩 판정한다. 낮에 돌린다.
+  - 사진과 결과는 커밋되지 않는 `work/camera-eval/`에 둔다. 사진 출처는 環境省 インターネット自然研究所(公共データ利用規約 1.0)다.
 - 실측 페이지를 로컬에서 쓰려면 `.dev.vars`에 `REPORT_CODE`와 `DATABASE_URL`을 둔다. `pnpm start`(빌드 결과)는 `dist/server/.dev.vars`를 읽는다.
 - Open-Meteo 요청 형식을 바꾸면 `pnpm exec tsx scripts/capture-open-meteo-fixture.ts`로 테스트 데이터를 다시 받는다(`lib/__fixtures__/README.md`).
 - 로컬 KV는 처음에 비어 있어 "준비 중"이 보인다. 개발 서버를 띄운 뒤 `curl "http://localhost:5173/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*"`로 예약 작업을 한 번 돌리면 채워진다. 기록·통계 작업은 `cron=1+*+*+*+*`로 부른다. 빌드 결과(`pnpm start`)에서는 포트 8799로 같은 경로를 부른다.
@@ -89,12 +95,13 @@ pnpm run deploy            # `pnpm deploy`는 pnpm 내장 명령이라 다르게
 | `worker/snapshot-job.ts` | 5분 주기 작업: 방송 여부·기상 조회 → 스냅샷 저장 |
 | `worker/record-job.ts` | 매시 1분 실행: 73시간 예보 조회 → Neon에 기록 |
 | `lib/visibility.ts` | 5단계 등급 정의·기준값 |
+| `lib/camera/` | 정지 이미지 카메라 목록, GPT 가시성 판정, 사람 등급과의 대조 |
 | `lib/record.ts` | 예보 응답을 기록 행으로 나누기 |
 | `lib/db/`, `drizzle/`, `drizzle.config.ts` | Neon 스키마·클라이언트·쿼리, 마이그레이션 |
 | `lib/report.ts`, `app/report/` | 실측 기록 페이지(운영자 전용)와 입력 검사·쿠키 확인 |
 | `lib/backfill.ts`, `lib/db/backfill.ts`, `scripts/backfill.ts` | 과거 예보로 `weather_hourly` 채우기 |
 | `lib/stats.ts`, `lib/db/stats.ts`, `worker/stats-job.ts`, `app/stats/` | 월별 통계 집계(하루 한 번)와 화면. 수동 집계는 `scripts/stats-refresh.ts` |
-| `scripts/` | 마이그레이션 적용, 백필, 통계 수동 집계, 등급 기준 보정표, 과거 등급 재계산, Open-Meteo 테스트 데이터 받기 |
+| `scripts/` | 마이그레이션 적용, 백필, 통계 수동 집계, 등급 기준 보정표, 과거 등급 재계산, 카메라 AI 판정 검증, Open-Meteo 테스트 데이터 받기 |
 | `wrangler.jsonc` | 워커 이름·계정·진입점·KV·예약 작업·도메인 설정 |
 | `lib/lakes.ts` | 호수 목록(좌표·후보 영상 ID·대체 링크), 정상 지점 |
 | `lib/snapshot/` | 스냅샷 스키마·합치기·KV 읽기/쓰기 |
