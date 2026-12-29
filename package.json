@@ -21,7 +21,8 @@
     "backfill": "tsx scripts/backfill.ts",
     "stats:refresh": "tsx scripts/stats-refresh.ts",
     "calibrate": "tsx scripts/calibrate.ts",
-    "regrade": "tsx scripts/regrade.ts"
+    "regrade": "tsx scripts/regrade.ts",
+    "camera:eval": "tsx scripts/camera-eval.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
