@@ -10,11 +10,12 @@ export const GRADE_LABEL: Record<VisibilityGrade, string> = {
   bad: "안 보임",
 };
 
+// 화면뿐 아니라 카메라 AI 판정의 질문에도 들어간다. 고치면 lib/camera/judge.ts의 PROMPT_VERSION을 올리고 다시 검증한다.
 export const GRADE_DESCRIPTION: Record<VisibilityGrade, string> = {
-  perfect: "정상부터 산기슭까지 구름 없이 선명하다",
-  clear: "전체 윤곽이 보이고, 옅은 구름이나 연무가 조금 있다",
-  cloudy: "정상이나 중턱 일부가 가려졌지만 후지산으로 알아볼 수 있다",
-  obscured: "실루엣 일부만 보인다",
+  perfect: "정상부터 산기슭까지 구름 없이 보인다",
+  clear: "산 대부분이 보인다. 정상만 구름에 살짝 덮였거나 옅은 구름·연무가 조금 있다",
+  cloudy: "윗부분이나 중턱이 꽤 가려졌지만 산허리가 보여 후지산으로 알아볼 수 있다",
+  obscured: "산자락이나 윤곽 일부만 보여 후지산인지 알아보기 어렵다",
   bad: "전혀 보이지 않는다",
 };
 
