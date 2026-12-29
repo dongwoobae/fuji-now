@@ -10,8 +10,8 @@ import { isDaylight } from "../lib/view";
 export const CAMERA_CRON = "17 * * * *";
 export const STALE_PHOTO_MS = 30 * 60 * 1000;
 export const FUTURE_PHOTO_MS = 5 * 60 * 1000;
-// Fujiyama.TV는 1분마다 사진을 바꾼다. 이만큼의 차이는 등급과 시간대에 영향이 없다.
-export const PHOTO_DRIFT_MS = 2 * 60 * 1000;
+// 제공자들은 1~10분마다 사진을 바꾼다. 판정하는 사이 그만큼 새로워지는 것은 등급과 시간대에 영향이 없다.
+export const PHOTO_DRIFT_MS = 15 * 60 * 1000;
 const HEAD_TIMEOUT_MS = 10_000;
 const JUDGE_TIMEOUT_MS = 60_000;
 // 스냅샷은 일출·일몰을 5분마다 새로 쓴다. 일몰이 이보다 오래됐으면 밤이 아니라 스냅샷 작업이 멈춘 것이다.
@@ -71,7 +71,7 @@ async function readCamera(
     apiKey,
     AbortSignal.timeout(JUDGE_TIMEOUT_MS),
   );
-  // AI가 어느 사진을 받아 갔는지 알 수 없다. 그 사이 크게 바뀌었으면 시각과 등급이 어긋날 수 있어 버린다. 돈은 들었으므로 토큰은 센다.
+  // AI가 어느 사진을 받아 갔는지 알 수 없다. 멈췄던 카메라가 그 사이 되살아났으면 시각과 등급이 어긋나므로 버린다. 돈은 들었으므로 토큰은 센다.
   const latest = await photoTimeOf(camera);
   if (latest === null || Math.abs(latest.getTime() - updatedAt.getTime()) > PHOTO_DRIFT_MS) {
     return { reading: previous, tokens, error: "photo changed while judging" };

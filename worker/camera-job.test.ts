@@ -184,8 +184,8 @@ describe("runCameraJob", () => {
     expect(readings()).toContainEqual(before);
   });
 
-  it("discards the answer when the photo changed meanwhile", async () => {
-    stubFetch({ head: (url, nth) => photo(minutesBefore(url === FIRST.imageUrl && nth === 2 ? 0 : 5)) });
+  it("discards the answer when a stalled camera came back meanwhile", async () => {
+    stubFetch({ head: (url, nth) => photo(minutesBefore(url !== FIRST.imageUrl ? 5 : nth === 1 ? 20 : 0)) });
     const before = reading(FIRST.id, minutesBefore(60));
     const { kv, readings } = fakeKv({ readings: [before] });
     const save = vi.fn<(url: string, rows: readonly { cameraId: string }[]) => Promise<void>>(async () => {});
@@ -197,13 +197,13 @@ describe("runCameraJob", () => {
     expect(lastLog().results[0]).toBe(`${FIRST.id}:perfect(previous)`);
   });
 
-  // Fujiyama.TV는 1분마다 사진을 바꾼다. 이것까지 버리면 모토스코 기록이 자주 빈다.
-  it("keeps the answer when the photo was only a minute newer", async () => {
-    stubFetch({ head: (_url, nth) => photo(minutesBefore(nth === 2 ? 4 : 5)) });
+  // 제공자들은 1~10분마다 사진을 바꾼다. 이것까지 버리면 기록이 자주 빈다.
+  it("keeps the answer when the photo was replaced on schedule", async () => {
+    stubFetch({ head: (_url, nth) => photo(minutesBefore(nth === 2 ? 2 : 12)) });
     const { kv, readings } = fakeKv();
     await runCameraJob(env(kv), NOW, vi.fn(async () => {}));
     expect(readings()).toHaveLength(CAMERAS.length);
-    expect(readings()[0]).toMatchObject({ grade: "cloudy", imageUpdatedAt: minutesBefore(5).toISOString() });
+    expect(readings()[0]).toMatchObject({ grade: "cloudy", imageUpdatedAt: minutesBefore(12).toISOString() });
   });
 
   it("keeps the previous reading of one failed camera and still judges the others", async () => {
